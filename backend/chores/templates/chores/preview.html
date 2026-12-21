@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="sl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CimerKO – Gospodinjska opravila (lokalni test)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { teal: { 600: '#0d9488', 700: '#0f766e' } },
+          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        },
+      },
+    }
+  </script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    body { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; background: #f8fafc; color: #1e293b; }
+    [v-cloak] { display: none; }
+  </style>
+</head>
+<body>
+  <div style="display:none">{% csrf_token %}</div>
+  {% verbatim %}
+  <div id="app" v-cloak class="min-h-screen bg-slate-50 text-slate-800">
+    <!-- Toast -->
+    <div v-if="toast" class="fixed left-1/2 top-4 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+      <span class="flex h-5 w-5 items-center justify-center rounded-full bg-teal-500 text-xs font-bold">✓</span>
+      {{ toast }}
+    </div>
+
+    <!-- Desktop Sidebar -->
+    <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white p-5 lg:flex">
+      <div class="flex items-center gap-2.5">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-teal-600 text-white">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg>
+        </span>
+        <span class="text-xl font-extrabold tracking-tight text-slate-900">Cimer<span class="text-teal-600">KO</span></span>
+      </div>
+
+      <div class="mt-8 rounded-xl bg-slate-50 p-3">
+        <p class="text-xs font-medium text-slate-500">Gospodinjstvo</p>
+        <div class="mt-1 flex items-center justify-between">
+          <b class="text-sm">{{ ctx.household?.name || 'Stanovanje 12' }}</b>
+          <span class="text-slate-400">›</span>
+        </div>
+      </div>
+
+      <nav class="mt-6 space-y-1">
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-400 cursor-default" disabled>Domov</button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-400 cursor-default" disabled>Stroški</button>
+        <button class="flex w-full items-center gap-3 rounded-xl bg-teal-50 px-3 py-3 text-sm font-semibold text-teal-700">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 11 2 2 4-5"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg>
+          Opravila
+        </button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-400 cursor-default" disabled>Nakupi</button>
+        <button class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-400 cursor-default" disabled>Oglasna deska</button>
+      </nav>
+
+      <div class="mt-auto border-t border-slate-100 pt-4" v-if="ctx.current_user">
+        <div class="flex items-center gap-3">
+          <span :class="ctx.current_user.color" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white">{{ ctx.current_user.initials }}</span>
+          <div class="min-w-0">
+            <b class="block truncate text-sm">{{ ctx.current_user.full_name }}</b>
+            <span class="text-xs text-slate-500">Član gospodinjstva</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur lg:ml-64 lg:px-8">
+      <div class="flex items-center gap-2 lg:hidden">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-teal-600 text-white font-bold">C</span>
+        <span class="text-xl font-extrabold tracking-tight text-slate-900">Cimer<span class="text-teal-600">KO</span></span>
+      </div>
+      <div class="hidden lg:block">
+        <p class="text-xs text-slate-500">{{ ctx.household?.name || 'Stanovanje 12' }}</p>
+        <b>Opravila</b>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <select v-if="ctx.members.length" :value="ctx.current_user?.username" @change="switchUser($event.target.value)"
+          class="h-9 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 text-xs font-semibold text-teal-800 outline-none">
+          <option v-for="m in ctx.members" :key="m.id" :value="m.username">Testiraj kot: {{ m.name }}</option>
+        </select>
+
+        <div v-if="ctx.current_user" class="flex items-center gap-2">
+          <span class="hidden text-right sm:block">
+            <b class="block text-sm">{{ ctx.current_user.name }}</b>
+            <span class="block text-xs text-slate-500">{{ ctx.household?.name }}</span>
+          </span>
+          <span :class="ctx.current_user.color" class="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white">{{ ctx.current_user.initials }}</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main class="mx-auto max-w-6xl px-4 pb-24 pt-6 lg:ml-64 lg:px-8 lg:pb-12 lg:pt-8">
+      <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Gospodinjska opravila</h1>
+          <p class="mt-1 text-sm text-slate-500">Tedenski urnik in pravična rotacija nalog.</p>
+        </div>
+        <button @click="openCreate" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700">
+          + Dodaj opravilo
+        </button>
+      </div>
+
+      <div v-if="error" class="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ error }}</div>
+
+      <!-- Opomniki (< 24h ali zamujeno) -->
+      <div v-for="rem in myReminders" :key="rem.id" class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        <b>Opomnik:</b> {{ rem.chore_title }} te čaka ({{ formatDue(rem.due_at) }}).
+      </div>
+
+      <!-- Prejete prošnje za zamenjavo -->
+      <div v-for="swap in incomingSwaps" :key="swap.id" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-teal-900">
+        <div>
+          <b>Prošnja za zamenjavo:</b> {{ swap.requested_by?.name }} prosi za prevzem opravila
+          <b>{{ swap.chore_title }}</b> ({{ formatDue(swap.assignment_due_at) }}).
+          <span v-if="swap.message" class="ml-1 text-teal-700">“{{ swap.message }}”</span>
+        </div>
+        <div class="flex gap-2">
+          <button @click="respondSwap(swap.id, 'reject')" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Zavrni</button>
+          <button @click="respondSwap(swap.id, 'accept')" class="rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700">Potrdi zamenjavo</button>
+        </div>
+      </div>
+
+      <!-- Zavihki -->
+      <div class="mb-5 flex w-full rounded-xl bg-slate-100 p-1 sm:w-fit">
+        <button @click="tab = 'all'" :class="tab === 'all' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'" class="flex-1 rounded-lg px-5 py-2 text-sm font-semibold sm:flex-none">Skupni urnik ({{ chores.length }})</button>
+        <button @click="tab = 'mine'" :class="tab === 'mine' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500'" class="flex-1 rounded-lg px-5 py-2 text-sm font-semibold sm:flex-none">Moja opravila ({{ myCount }})</button>
+      </div>
+
+      <!-- Aktivna opravila -->
+      <div v-if="loading" class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nalaganje ...</div>
+      <div v-else-if="!visibleChores.length" class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Ni aktivnih opravil v tem pogledu.</div>
+      <div v-else class="grid gap-4 lg:grid-cols-2">
+        <div v-for="c in visibleChores" :key="c.id"
+          :class="c.current_assignment?.is_overdue ? 'border-red-200' : 'border-slate-200/80'"
+          class="rounded-2xl border bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,.035)]">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span :class="c.current_assignment?.display_status === 'Zamuja' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'"
+                class="rounded-full px-2.5 py-1 text-xs font-semibold">{{ c.current_assignment?.display_status || 'Prihaja' }}</span>
+              <h3 class="mt-3 text-base font-bold text-slate-900">{{ c.title }}</h3>
+              <p v-if="c.description" class="mt-0.5 text-xs text-slate-500">{{ c.description }}</p>
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="mr-1 text-xs text-slate-500">{{ c.recurrence_display }}</span>
+              <button @click="openEdit(c)" title="Uredi" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-teal-700">✎</button>
+              <button @click="deactivateChore(c)" title="Deaktiviraj" class="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">🗑</button>
+            </div>
+          </div>
+
+          <div v-if="c.current_assignment?.assigned_to" class="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
+            <span :class="c.current_assignment.assigned_to.color" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white">
+              {{ c.current_assignment.assigned_to.initials }}
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-semibold text-slate-900">
+                {{ c.current_assignment.assigned_to.name }}
+                <span v-if="c.current_assignment.is_mine" class="ml-1 text-xs font-normal text-teal-700">(ti)</span>
+              </p>
+              <p :class="c.current_assignment.is_overdue ? 'font-medium text-red-600' : 'text-slate-500'" class="text-xs">
+                Rok: {{ formatDue(c.current_assignment.due_at) }}
+              </p>
+            </div>
+            <button v-if="c.current_assignment.is_mine" :disabled="saving" @click="completeAssignment(c.current_assignment.id)"
+              class="hidden min-h-11 items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 sm:inline-flex">
+              Označi kot opravljeno
+            </button>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <p>Naslednjič: <b class="text-slate-700">{{ c.next_assignee?.name || '—' }}</b></p>
+            <span v-if="c.pending_swap" class="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-700">
+              Zamenjava v čakanju → {{ c.pending_swap.target_user?.name }}
+            </span>
+            <button v-else-if="c.current_assignment?.is_mine" @click="openSwap(c)"
+              class="rounded-lg px-2 py-1 font-semibold text-teal-700 hover:bg-teal-50">⇄ Zamenjaj termin</button>
+          </div>
+
+          <button v-if="c.current_assignment?.is_mine" :disabled="saving" @click="completeAssignment(c.current_assignment.id)"
+            class="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 sm:hidden">
+            Označi kot opravljeno
+          </button>
+        </div>
+      </div>
+
+      <!-- Zgodovina + Statistika -->
+      <div class="mt-8 grid gap-6 xl:grid-cols-[1.4fr_.8fr]">
+        <div>
+          <h2 class="mb-3 font-bold text-slate-900">Zgodovina opravljenih</h2>
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,.035)]">
+            <p v-if="!history.history.length" class="py-4 text-center text-sm text-slate-400">Še ni opravljenih opravil.</p>
+            <div v-else class="divide-y divide-slate-100">
+              <div v-for="h in history.history" :key="h.id" class="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 font-bold text-emerald-600">✓</span>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-semibold text-slate-900">{{ h.chore_title }}</p>
+                  <p class="text-xs text-slate-500">{{ h.completed_by?.name || h.assigned_to?.name }} · {{ formatShort(h.completed_at) }}</p>
+                </div>
+                <span class="text-xs font-semibold text-emerald-600">Opravljeno</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="mb-3 font-bold text-slate-900">Pravičnost po članih</h2>
+          <div class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,.035)]">
+            <p class="mb-4 text-xs text-slate-500">Skupno opravljenih nalog: <b>{{ history.total_completed }}</b></p>
+            <div class="space-y-3.5">
+              <div v-for="s in history.stats" :key="s.member.id">
+                <div class="mb-1.5 flex items-center justify-between text-sm">
+                  <div class="flex items-center gap-2">
+                    <span :class="s.member.color" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold text-white">{{ s.member.initials }}</span>
+                    <span class="font-medium text-slate-800">{{ s.member.name }}</span>
+                  </div>
+                  <span class="text-xs font-semibold text-slate-600">{{ s.completed_count }} ({{ s.share_percent }} %)</span>
+                </div>
+                <div class="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div class="h-full rounded-full bg-teal-600" :style="{ width: s.share_percent + '%' }"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Modal: Dodaj / Uredi opravilo -->
+    <div v-if="showModal" @mousedown.self="showModal = false" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4">
+      <div class="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-xl sm:rounded-2xl sm:p-6">
+        <div class="mb-5 flex items-center justify-between">
+          <h2 class="text-xl font-bold text-slate-900">{{ editingId ? 'Uredi opravilo' : 'Dodaj opravilo' }}</h2>
+          <button @click="showModal = false" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">✕</button>
+        </div>
+        <form class="space-y-4" @submit.prevent="saveChore">
+          <label class="block text-sm font-medium text-slate-700">Naziv opravila
+            <input v-model="form.title" required maxlength="120" placeholder="npr. Zalivanje rož" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3.5 outline-none focus:border-teal-500" />
+          </label>
+          <label class="block text-sm font-medium text-slate-700">Kratek opis <span class="font-normal text-slate-400">(neobvezno)</span>
+            <input v-model="form.description" maxlength="250" placeholder="npr. Pult, štedilnik in korito" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3.5 outline-none focus:border-teal-500" />
+          </label>
+          <div v-if="!editingId" class="grid gap-4 sm:grid-cols-2">
+            <label class="block text-sm font-medium text-slate-700">Prvi zadolženi
+              <select v-model.number="form.first_assignee_id" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 outline-none focus:border-teal-500">
+                <option v-for="m in ctx.members" :key="m.id" :value="m.id">{{ m.name }}</option>
+              </select>
+            </label>
+            <label class="block text-sm font-medium text-slate-700">Prvi rok
+              <input v-model="form.start_due_at" type="date" required class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3.5 outline-none focus:border-teal-500" />
+            </label>
+          </div>
+          <label class="block text-sm font-medium text-slate-700">Ponavljanje
+            <select v-model="form.recurrence" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 outline-none focus:border-teal-500">
+              <option value="daily">Dnevno</option>
+              <option value="weekly">Tedensko</option>
+              <option value="biweekly">Dvotedensko</option>
+              <option value="monthly">Mesečno</option>
+            </select>
+          </label>
+          <div>
+            <p class="text-sm font-medium text-slate-700">Udeleženi člani v kroženju</p>
+            <div class="mt-2 grid grid-cols-2 gap-2">
+              <label v-for="m in ctx.members" :key="m.id" class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 p-2.5 text-sm">
+                <input type="checkbox" class="accent-teal-600" :value="m.id" v-model="form.participant_ids" />
+                <span :class="m.color" class="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold text-white">{{ m.initials }}</span>
+                <span>{{ m.name }}</span>
+              </label>
+            </div>
+          </div>
+          <div class="rounded-xl bg-teal-50 p-3 text-sm text-teal-800">Zadolžitev bo ob vsakem intervalu samodejno prešla na naslednjega cimra.</div>
+          <div class="flex gap-3 pt-1">
+            <button type="button" @click="showModal = false" class="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50">Prekliči</button>
+            <button type="submit" :disabled="saving" class="min-h-11 flex-1 rounded-xl bg-teal-600 text-sm font-semibold text-white hover:bg-teal-700">{{ editingId ? 'Shrani' : 'Dodaj opravilo' }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Zamenjava termina -->
+    <div v-if="swapTarget" @mousedown.self="swapTarget = null" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4">
+      <div class="w-full rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-xl font-bold text-slate-900">Zamenjava termina</h2>
+          <button @click="swapTarget = null" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">✕</button>
+        </div>
+        <p class="mb-4 text-sm text-slate-600">Pošlji prošnjo za prevzem izmene opravila <b>{{ swapTarget.title }}</b>.</p>
+        <form class="space-y-4" @submit.prevent="sendSwap">
+          <label class="block text-sm font-medium text-slate-700">Cimer
+            <select v-model.number="swapForm.target_user_id" required class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5">
+              <option v-for="m in swapCandidates" :key="m.id" :value="m.id">{{ m.name }}</option>
+            </select>
+          </label>
+          <label class="block text-sm font-medium text-slate-700">Sporočilo (neobvezno)
+            <input v-model="swapForm.message" placeholder="npr. Ta vikend me ni doma" class="mt-1.5 h-11 w-full rounded-xl border border-slate-200 px-3.5" />
+          </label>
+          <div class="flex gap-3">
+            <button type="button" @click="swapTarget = null" class="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700">Prekliči</button>
+            <button type="submit" :disabled="saving" class="min-h-11 flex-1 rounded-xl bg-teal-600 text-sm font-semibold text-white hover:bg-teal-700">Pošlji prošnjo</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { createApp } = Vue
+
+    function getCookie(name) {
+      const m = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'))
+      return m ? decodeURIComponent(m[2]) : ''
+    }
+
+    async function api(url, method = 'GET', body = null) {
+      const headers = { Accept: 'application/json' }
+      if (body) headers['Content-Type'] = 'application/json'
+      if (method !== 'GET') headers['X-CSRFToken'] = getCookie('csrftoken')
+      const res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      if (res.status === 204) return null
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.detail || Object.values(data).flat().join(' ') || 'Napaka API')
+      return data
+    }
+
+    createApp({
+      data() {
+        return {
+          loading: true,
+          saving: false,
+          error: '',
+          toast: '',
+          tab: 'all',
+          ctx: { current_user: null, household: null, members: [] },
+          chores: [],
+          history: { total_completed: 0, stats: [], history: [] },
+          reminders: [],
+          swaps: [],
+          showModal: false,
+          editingId: null,
+          form: { title: '', description: '', recurrence: 'weekly', start_due_at: '', first_assignee_id: null, participant_ids: [] },
+          swapTarget: null,
+          swapForm: { target_user_id: null, message: '' },
+        }
+      },
+      computed: {
+        myCount() { return this.chores.filter(c => c.current_assignment?.is_mine).length },
+        visibleChores() { return this.tab === 'mine' ? this.chores.filter(c => c.current_assignment?.is_mine) : this.chores },
+        myReminders() { return this.reminders.filter(r => r.assigned_to?.id === this.ctx.current_user?.id) },
+        incomingSwaps() { return this.swaps.filter(s => s.target_user?.id === this.ctx.current_user?.id) },
+        swapCandidates() { return this.ctx.members.filter(m => m.id !== this.ctx.current_user?.id) },
+      },
+      methods: {
+        notify(msg) {
+          this.toast = msg
+          setTimeout(() => { if (this.toast === msg) this.toast = '' }, 3200)
+        },
+        formatDue(iso) {
+          if (!iso) return ''
+          const d = new Date(iso), now = new Date()
+          const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000)
+          const t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+          if (diff === 0) return 'Danes, ' + t
+          if (diff === -1) return 'Včeraj'
+          if (diff === 1) return 'Jutri, ' + t
+          const days = ['Nedelja', 'Ponedeljek', 'Torek', 'Sreda', 'Četrtek', 'Petek', 'Sobota']
+          if (diff > 1 && diff <= 6) return days[d.getDay()] + ', ' + t
+          return d.toLocaleDateString('sl-SI')
+        },
+        formatShort(iso) { return iso ? new Date(iso).toLocaleDateString('sl-SI') : '' },
+        async loadAll() {
+          this.loading = true; this.error = ''
+          try {
+            const [ctx, chores, history, reminders, swaps] = await Promise.all([
+              api('/api/chores/context/'),
+              api('/api/chores/'),
+              api('/api/chores/history/'),
+              api('/api/chores/reminders/'),
+              api('/api/chores/swaps/?status=pending'),
+            ])
+            this.ctx = ctx; this.chores = chores; this.history = history; this.reminders = reminders; this.swaps = swaps
+          } catch (e) { this.error = e.message }
+          finally { this.loading = false }
+        },
+        async switchUser(username) {
+          await api('/api/chores/dev/switch-user/', 'POST', { username })
+          await this.loadAll()
+          this.notify('Zdaj testiraš kot: ' + this.ctx.current_user?.name)
+        },
+        openCreate() {
+          const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+          this.editingId = null
+          this.form = {
+            title: '', description: '', recurrence: 'weekly', start_due_at: tmr,
+            first_assignee_id: this.ctx.members[0]?.id || null,
+            participant_ids: this.ctx.members.map(m => m.id),
+          }
+          this.showModal = true
+        },
+        openEdit(c) {
+          this.editingId = c.id
+          this.form = {
+            title: c.title, description: c.description || '', recurrence: c.recurrence,
+            start_due_at: (c.start_due_at || '').slice(0, 10),
+            first_assignee_id: c.current_assignment?.assigned_to?.id || null,
+            participant_ids: c.participants.map(p => p.id),
+          }
+          this.showModal = true
+        },
+        async saveChore() {
+          this.saving = true; this.error = ''
+          try {
+            if (this.editingId) {
+              await api(`/api/chores/${this.editingId}/`, 'PATCH', {
+                title: this.form.title, description: this.form.description,
+                recurrence: this.form.recurrence, participant_ids: this.form.participant_ids,
+              })
+              this.notify('Opravilo je posodobljeno.')
+            } else {
+              await api('/api/chores/', 'POST', this.form)
+              this.notify('Opravilo je dodano v urnik.')
+            }
+            this.showModal = false
+            await this.loadAll()
+          } catch (e) { this.error = e.message }
+          finally { this.saving = false }
+        },
+        async completeAssignment(id) {
+          this.saving = true
+          try {
+            const res = await api(`/api/chores/assignments/${id}/complete/`, 'POST', {})
+            const next = res.next_assignment?.assigned_to?.name
+            this.notify(next ? `Opravljeno! Naslednjič je na vrsti ${next}.` : 'Opravilo je označeno kot opravljeno.')
+            await this.loadAll()
+          } catch (e) { this.error = e.message }
+          finally { this.saving = false }
+        },
+        async deactivateChore(c) {
+          if (!confirm(`Odstranim opravilo "${c.title}" iz aktivnega urnika? Zgodovina opravljenih izmen ostane.`)) return
+          await api(`/api/chores/${c.id}/`, 'DELETE')
+          this.notify('Opravilo je deaktivirano (zgodovina ohranjena).')
+          await this.loadAll()
+        },
+        openSwap(c) {
+          this.swapTarget = c
+          this.swapForm = { target_user_id: this.swapCandidates[0]?.id || null, message: '' }
+        },
+        async sendSwap() {
+          this.saving = true
+          try {
+            await api(`/api/chores/assignments/${this.swapTarget.current_assignment.id}/swap/`, 'POST', this.swapForm)
+            this.swapTarget = null
+            this.notify('Prošnja za zamenjavo je poslana.')
+            await this.loadAll()
+          } catch (e) { this.error = e.message }
+          finally { this.saving = false }
+        },
+        async respondSwap(id, action) {
+          await api(`/api/chores/swaps/${id}/respond/`, 'POST', { action })
+          this.notify(action === 'accept' ? 'Zamenjava potrjena!' : 'Prošnja zavrnjena.')
+          await this.loadAll()
+        },
+      },
+      mounted() { this.loadAll() },
+    }).mount('#app')
+  </script>
+  {% endverbatim %}
+</body>
+</html>
